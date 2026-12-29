@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rail Dash</title>
+<meta name="claude:search" content="Rail Dash is a three-lane endless runner game in Arabic for phones. Swipe to change lanes, jump and slide past trains and barriers and collect coins. Flat colorful pseudo-3D canvas art.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1b2340;font-family:system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0009;color:#fff;text-align:center;padding:24px}
+#ui[hidden]{display:none}
+h1{margin:0;font-size:40px}p{margin:0;line-height:1.7}
+button{font:700 20px system-ui,sans-serif;border:0;border-radius:14px;padding:12px 36px;background:#ffc928;color:#222}
+#pause,#mute{position:fixed;top:calc(env(safe-area-inset-top,0px) + 48px);padding:8px 14px;font-size:16px}
+#pause{left:12px}#mute{right:12px}
+</style></head><body>
+<canvas id="c"></canvas>
+<button id="pause">⏸</button><button id="mute">🔊</button>
+<div id="ui"><h1>Rail Dash</h1><p id="msg">اسحب يمين وشمال عشان تغير الحارة<br>لفوق تنط · لتحت تتزحلق</p><button id="play">العب</button></div>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),$=id=>document.getElementById(id);
+let W,H,best=0,state='menu',objs,lane,x,y,vy,slide,speed,dist,coins,next,safe,t=0,last=0,ac,muted=false;
+try{best=+localStorage.getItem('best')||0}catch(e){}
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+function beep(f,to,len){if(muted||!ac)return;const o=ac.createOscillator(),v=ac.createGain(),n=ac.currentTime;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(to,n+len);v.gain.setValueAtTime(.15,n);v.gain.exponentialRampToValueAtTime(.001,n+len);o.connect(v).connect(ac.destination);o.start();o.stop(n+len)}
+function reset(){objs=[];lane=x=y=vy=slide=dist=coins=safe=0;speed=14;next=30}
+function row(){
+ safe=Math.max(-1,Math.min(1,safe+Math.floor(Math.random()*3)-1));
+ for(let l=-1;l<=1;l++){const r=Math.random();let k;
+  if(l===safe)k=r<.25?'bar':r<.45?'beam':null;else k=r<.55?'train':r<.7?'bar':null;
+  if(k)objs.push({k,l,z:next,len:k==='train'?6:.3})}
+ for(let i=0;i<4;i++)objs.push({k:'coin',l:safe,z:next+7+i*2,len:0});
+ next+=18}
+const hz=()=>H*.3,sc=z=>7/(Math.max(z,-4)+7),lw=()=>Math.min(W*.3,150);
+const P=(l,z,h=0)=>{const s=sc(z);return[W/2+l*lw()*s,hz()+(H*.82-hz())*s-h*lw()*s]};
+function poly(col,...p){g.fillStyle=col;g.beginPath();p.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.fill()}
+function face(col,l,z,w,lo,hi){poly(col,P(l-w,z,lo),P(l+w,z,lo),P(l+w,z,hi),P(l-w,z,hi))}
+function disc(x,y,rx,ry,col){g.fillStyle=col;g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fill()}
+function drawObj(o){
+ if(o.k==='train'){const a=o.z,b=o.z+o.len,w=.43,s=o.l>0?-w:w;
+  poly('#1d5a96',P(o.l+s,a),P(o.l+s,b),P(o.l+s,b,1.4),P(o.l+s,a,1.4));
+  poly('#7fc1ee',P(o.l-w,a,1.4),P(o.l+w,a,1.4),P(o.l+w,b,1.4),P(o.l-w,b,1.4));
+  face('#2b7cc4',o.l,a,w,0,1.4);face('#14213d',o.l,a,.32,.7,1.15);face('#ffd93d',o.l,a,.32,.2,.35)}
+ else if(o.k==='bar'){face('#ff7a1a',o.l,o.z,.4,.15,.55);face('#fff',o.l,o.z,.4,.3,.4)}
+ else if(o.k==='beam'){face('#333',o.l-.42,o.z,.03,0,1.5);face('#333',o.l+.42,o.z,.03,0,1.5);face('#ffd21f',o.l,o.z,.45,.7,1.4);face('#c0392b',o.l,o.z,.45,.7,.82)}
+ else{const[a,b]=P(o.l,o.z,.45),r=lw()*sc(o.z)*.13;disc(a,b,r*Math.abs(Math.cos(t*5))+1,r,'#ffc928')}}
+function drawPlayer(){
+ const u=lw(),[px,py]=P(x,0,y),h=slide>0?.55:1,run=state==='play'&&!y?Math.sin(t*16):0;
+ disc(...P(x,0),u*.22,u*.06,'#0005');
+ g.save();g.translate(px,py);if(state==='over')g.rotate(1.2);
+ g.fillStyle='#222';g.fillRect(-u*.14,-u*.32*h,u*.1,u*(.32+run*.06)*h);g.fillRect(u*.04,-u*.32*h,u*.1,u*(.32-run*.06)*h);
+ g.fillStyle='#e8432e';g.fillRect(-u*.18,-u*.68*h,u*.36,u*.38*h);
+ g.fillStyle='#ffc928';g.fillRect(-u*.11,-u*.62*h,u*.22,u*.24*h);
+ disc(0,-u*.8*h,u*.13,u*.13,'#3b2a20');g.restore()}
+function draw(){
+ const h=hz();
+ g.fillStyle='#8fd0ff';g.fillRect(0,0,W,h);g.fillStyle='#6d6257';g.fillRect(0,h,W,H-h);
+ const off=dist%4;
+ for(let z=64-off;z>-4;z-=4){
+  for(let l=-1;l<=1;l++)face('#4a3b30',l,z,.4,0,.04);
+  const i=Math.round((z+dist)/4);
+  for(const s of[-1,1]){const hh=1.6+((i*7+s+9)%5)*.4,col=['#d9775b','#e8c77b','#7288b5'][(i+s+3)%3],e=s*1.9;
+   poly(col,P(e,z),P(e,z+3.6),P(e,z+3.6,hh),P(e,z,hh));
+   poly('#27344f',P(e,z+.8,.9),P(e,z+2.6,.9),P(e,z+2.6,1.4),P(e,z+.8,1.4))}
+  if(i%20===0){face('#555a6e',0,z,2,2.2,2.6)}
+ }
+ for(const l of[-1,0,1])for(const e of[-.28,.28])poly('#c9ced6',P(l+e-.02,-3),P(l+e+.02,-3),P(l+e+.02,70),P(l+e-.02,70));
+ objs.sort((a,b)=>b.z-a.z);
+ objs.filter(o=>o.z>=0).forEach(drawObj);drawPlayer();objs.filter(o=>o.z<0).forEach(drawObj);
+ g.fillStyle='#14213d';g.font='700 20px system-ui';g.textAlign='center';
+ g.fillText(`النقاط ${score()}  ·  العملات ${coins}`,W/2,34)}
+const score=()=>Math.floor(dist)+coins*10;
+function end(){state='over';beep(220,40,.4);best=Math.max(best,score());try{localStorage.setItem('best',best)}catch(e){}
+ show('خسرت!<br>نقاطك: '+score()+'<br>أعلى نتيجة: '+best,'العب تاني')}
+function show(m,b){$('msg').innerHTML=m;$('play').textContent=b;$('ui').hidden=false}
+function update(dt){
+ speed=Math.min(26,speed+.18*dt);const m=speed*dt;dist+=m;next-=m;while(next<70)row();
+ x+=Math.sign(lane-x)*Math.min(Math.abs(lane-x),7*dt);
+ vy-=14*dt;y=Math.max(0,y+vy*dt);if(!y)vy=0;slide-=dt;
+ for(const o of objs){o.z-=m;
+  if(o.done||Math.abs(o.l-x)>.5||o.z>.4||o.z+o.len<-.4)continue;
+  if(o.k==='coin'){if(y<.9){o.done=true;coins++;beep(900,1500,.1)}}
+  else if(!(o.k==='bar'&&y>.45||o.k==='beam'&&slide>0)){end();break}}
+ objs=objs.filter(o=>!o.done&&o.z+o.len>-4)}
+function move(d){if(state!=='play')return;
+ if(d==='l')lane=Math.max(-1,lane-1);if(d==='r')lane=Math.min(1,lane+1);
+ if(d==='u'&&!y){vy=4.8;slide=0;beep(300,700,.15)}
+ if(d==='d'){slide=.7;if(y)vy=-7}}
+let s=null;
+c.addEventListener('pointerdown',e=>s=[e.clientX,e.clientY]);
+c.addEventListener('pointermove',e=>{if(!s)return;const a=e.clientX-s[0],b=e.clientY-s[1];if(Math.max(Math.abs(a),Math.abs(b))<28)return;move(Math.abs(a)>Math.abs(b)?(a>0?'r':'l'):(b>0?'d':'u'));s=null});
+addEventListener('keydown',e=>move({ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d'}[e.key]));
+$('play').onclick=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();if(state!=='pause')reset();state='play';$('ui').hidden=true;beep(600,600,.05)};
+function pause(){if(state==='play'){state='pause';show('اللعبة واقفة','كمل')}}
+$('pause').onclick=pause;document.addEventListener('visibilitychange',()=>document.hidden&&pause());
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇':'🔊'};
+reset();
+requestAnimationFrame(function loop(n){const dt=Math.min((n-last)/1000,.05)||0;last=n;t+=dt;if(state==='play')update(dt);draw();requestAnimationFrame(loop)});
+</script></body></html>
